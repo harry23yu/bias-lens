@@ -7,7 +7,7 @@ import { createAnthropicAdapter } from "./llm/anthropic-adapter";
 // Placeholder category list. The real bias categories are not decided yet (docs/requirements.md, open question 4).
 const categories = [
   {
-    id: "cultural-bias",
+    id: "cultural-missed-opportunity",
     description: "Comments on a client's background, identity, or accent instead of the presenting concern.",
   },
 ];

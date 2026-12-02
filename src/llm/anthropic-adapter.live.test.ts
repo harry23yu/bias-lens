@@ -21,7 +21,7 @@ const transcript = [
 
 const categories = [
   {
-    id: "cultural-bias",
+    id: "cultural-missed-opportunity",
     description: "Comments on a client's background, identity, or accent instead of the presenting concern.",
   },
 ];
