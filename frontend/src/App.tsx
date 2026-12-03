@@ -1,122 +1,168 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from 'react';
+import { type backendFlag, type JudgementStatus,  type ReviewerJudgment, type Turn } from './types/review';
+import { detectFlags, fetchFlags, uploadTranscript } from './api/transcriptAPI';
+import { getFlagKey, parseTranscriptTurns } from './utils/parseTurns';
+import { TranscriptViewer } from './components/transcript/TranscriptViewer';
+import { FlagCard } from './components/evaluation/flagCard';
+import './App.css';
 
-function App() {
-  const [count, setCount] = useState(0)
+const SAMPLE_SYNTHETIC_TRANSCRIPT = [
+  'Therapist: How was your week?',
+  'Client: It was fine, I guess.',
+  "Therapist: Let's talk about your job, not your accent.",
+].join('\n');
+
+export function App() {
+  const [rawText, setRawText] = useState<string>(SAMPLE_SYNTHETIC_TRANSCRIPT);
+  const [transcriptId, setTranscriptId] = useState<string | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [flags, setFlags] = useState<backendFlag[]>([]);
+  const [selectedFlagKey, setSelectedFlagKey] = useState<string | null>(null);
+  const [judgments, setJudgments] = useState<Record<string, ReviewerJudgment>>({});
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const hydrateFlags = (incomingFlags: backendFlag[]) => {
+    setFlags(incomingFlags);
+    const nextJudgments: Record<string, ReviewerJudgment> = {};
+    incomingFlags.forEach((flag, idx) => {
+      const key = getFlagKey(flag, idx);
+      nextJudgments[key] = { flagKey: key, status: 'pending', annotation: '' };
+    });
+    setJudgments(nextJudgments);
+    setSelectedFlagKey(incomingFlags.length > 0 ? getFlagKey(incomingFlags[0], 0) : null);
+  };
+
+  const handleAnalyze = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const uploaded = await uploadTranscript(rawText);
+      setTranscriptId(uploaded.id);
+      setTurns(parseTranscriptTurns(rawText));
+
+      const detected = await detectFlags(uploaded.id);
+      hydrateFlags(detected.flags);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unexpected error');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRefreshFlags = async () => {
+    if (!transcriptId) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const result = await fetchFlags(transcriptId);
+      hydrateFlags(result.flags);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to refresh flags');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleDecision = (flagKey: string, status: JudgementStatus) => {
+    setJudgments((prev) => ({
+      ...prev,
+      [flagKey]: { ...prev[flagKey], status },
+    }));
+  };
+
+  const handleAnnotate = (flagKey: string, annotation: string) => {
+    setJudgments((prev) => ({
+      ...prev,
+      [flagKey]: { ...prev[flagKey], annotation },
+    }));
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="evaluation-page">
+      <header className="evaluation-page__header">
+        <h1 className="evaluation-page__title">Bias Lens — Transcript Review</h1>
+        <p className="evaluation-page__subtitle">
+          Submit a synthetic/de-identified counseling transcript (<code>Speaker: message</code> per line) to run bias detection.
+        </p>
+      </header>
 
-      <div className="ticks"></div>
+      <section className="evaluation-page__input-section">
+        <textarea
+          rows={5}
+          value={rawText}
+          onChange={(e) => setRawText(e.target.value)}
+          className="evaluation-page__textarea"
+        />
+        <div className="evaluation-page__controls">
+          <button
+            type="button"
+            disabled={isLoading || !rawText.trim()}
+            onClick={handleAnalyze}
+            className="evaluation-page__btn evaluation-page__btn--primary"
+          >
+            {isLoading ? 'Running...' : 'Upload & Detect Flags'}
+          </button>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
+          {transcriptId && (
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={handleRefreshFlags}
+              className="evaluation-page__btn evaluation-page__btn--secondary"
+            >
+              Reload Stored Flags
+            </button>
+          )}
+
+          {transcriptId && (
+            <span className="evaluation-page__transcript-id">
+              Transcript ID: <code>{transcriptId}</code>
+            </span>
+          )}
         </div>
       </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      {error && <div className="evaluation-page__error">{error}</div>}
+
+      {turns.length > 0 && (
+        <div className="evaluation-page__workspace">
+          <section>
+            <h2 className="evaluation-page__section-title">Transcript</h2>
+            <TranscriptViewer
+              turns={turns}
+              flags={flags}
+              selectedFlagKey={selectedFlagKey}
+              judgments={judgments}
+              onSelectFlag={setSelectedFlagKey}
+            />
+          </section>
+
+          <section>
+            <h2 className="evaluation-page__section-title">
+              Detected Flags ({flags.length})
+            </h2>
+            <div className="evaluation-page__flag-list">
+              {flags.map((flag, idx) => {
+                const key = getFlagKey(flag, idx);
+                return (
+                  <FlagCard
+                    key={key}
+                    flag={flag}
+                    judgment={judgments[key]}
+                    isSelected={key === selectedFlagKey}
+                    onSelect={() => setSelectedFlagKey(key)}
+                    onDecision={(status) => handleDecision(key, status)}
+                    onAnnotate={(note) => handleAnnotate(key, note)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
 }
 
-export default App
+export default App;
