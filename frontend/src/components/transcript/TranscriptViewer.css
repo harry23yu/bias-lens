@@ -1,0 +1,47 @@
+.transcript-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.transcript-turn {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background-color: #f9fafb;
+}
+
+.transcript-turn__header {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #4b5563;
+  margin-bottom: 0.25rem;
+}
+
+.transcript-turn__body {
+  line-height: 1.6;
+  color: #111827;
+}
+
+.transcript-flag {
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.transcript-flag--pending {
+  background-color: #fef08a;
+}
+
+.transcript-flag--accepted {
+  background-color: #bbf7d0;
+}
+
+.transcript-flag--rejected {
+  background-color: #e5e7eb;
+  text-decoration: line-through;
+}
+
+.transcript-flag--selected {
+  outline: 2px solid #2563eb;
+}
