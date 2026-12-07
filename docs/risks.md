@@ -1,41 +1,34 @@
 # Risks
 
-This is the one risk register for the project (business, technical, and team). Each risk is written as a fact about the project, without blame. Rank 1 is the most urgent. Review at every sprint start and before each checkpoint.
+Single project risk register. Last reviewed for proposed checkpoint revision: 2026-12-06. Rank 1 is highest. Owners retained from prior register where applicable; new assignments and dates require team confirmation.
 
-Last updated: 2026-11-01 (Repo Checkpoint 1). Owners below are proposed and must be confirmed by the team.
-
-## Ranked risks
-
-| Rank | ID | Risk | Likelihood / impact | Owner | Mitigation / next step | Status |
-|---|---|---|---|---|---|---|
-| 1 | R-1 | The production target for the walking skeleton is not agreed with the partner, and accounts or approvals can take weeks. | High / High | John | Ask Justin for hosting target, account owner, and approval path; record the answer in `docs/design.md`. | Open |
-| 2 | R-2 | No CI or tests exist yet, so no check would catch a broken change. | High / High | Da'meka | Add a scaffold, one failing-when-broken test, and a GitHub Actions workflow on every PR; break something once on a branch to confirm CI goes red. | Open |
-| 3 | R-3 | Approved AI tools are not confirmed in writing, so the team can only use external AI tools on synthetic data. | High / Medium | Harry | Get written confirmation from Justin; list approved tools in AGENTS.md. | Open (confirmation was due 10/15) |
-| 4 | R-4 | The partner's standard stack and OpenAPI client generation have not been confirmed as correctly understood. | Medium / High | John | Confirm the stack and contract setup with Justin; record any change under Constraints in `docs/requirements.md`. | Open |
-| 5 | R-5 | The bias category list and corpus (with licence terms) are not yet in hand, which blocks the annotation guideline and evaluation. | Medium / High | Whole team with partner (coordinator: Harry) | Request category list and corpus licence in writing; use synthetic data meanwhile. | Open |
-| 6 | R-6 | Real or identifiable transcripts could be pasted into an AI tool or committed. | Low / Very high | Harry | Pre-commit secret scan, `.env` ignored, confirm-before-paste rule in AGENTS.md; report any incident to the team and the partner immediately. | Mitigation in progress |
-| 7 | R-7 | One or more bias categories may not reach acceptable inter-annotator agreement. | Medium / Medium | Whole team | Revise guideline; cut categories that cannot agree and report the cut as a result. | Open |
-| 8 | R-8 | The model-based classifier needs a model provider, a business associate agreement for real data, and budget, none of which are decided. | Medium / Medium | Harry | Keep the provider-agnostic interface; run on synthetic data only; partner owns the real-data agreement after handoff. | Open |
-| 9 | R-9 | Branch protection on `main` has not been verified (an early README commit reached `main` directly), so history rules depend on settings. | Medium / Medium | Da'meka | Confirm branch protection and required reviews are enabled; all later work reaches `main` through reviewed PRs. | Open |
+| Rank | ID | Risk | Likelihood / impact | Owner | Mitigation / status |
+|---|---|---|---|---|---|
+| 1 | R-1 | Production target and approval not documented | High / High | John | Confirm with partner and course; local skeleton exists, deployment unverified |
+| 2 | R-6 | Identifiable transcripts or credentials could enter external tools or Git; repository visibility must match NDA | Medium / Very high | Harry | Synthetic-only hosted model; confirm visibility and approvals; no public unauthenticated deployment |
+| 3 | R-3 | Written AI-tool approvals not confirmed | High / High | Harry | Obtain written approval; synthetic or expressly approved data only within permitted tools |
+| 4 | R-5 | Category scope and corpus terms remain unsettled | High / High | Harry with team | Obtain advisor review, licensing and labels; use synthetic examples meanwhile |
+| 5 | R-7 | Classification agreement and precision/recall unmeasured | High / High | Whole team | Review annotation guide, label held-out examples, measure agreement and error rates |
+| 6 | R-8 | Hosted model may produce malformed JSON or uncalibrated confidence; budget and real-data agreement unresolved | High / High | Harry | Strict validation, document failures, discuss structured outputs and confidence removal; synthetic only |
+| 7 | R-2 | Backend CI exists and passes, but frontend checks and safety-net evidence remain incomplete | Medium / High | Da'meka | Add frontend checks, verify deliberate failure on a branch; local builds meanwhile |
+| 8 | R-4 | Final partner stack and contract requirements not confirmed | Medium / High | John | Confirm auth, persistence, OpenAPI and deployment requirements |
+| 9 | R-9 | Review enforcement and rollback execution not independently verified | Medium / High | Da'meka | Confirm settings, reviews, tags and rollback procedure |
+| 10 | R-10 | Frontend dependency audit reported one critical and one low vulnerability during local testing | Medium / High | Da'meka (proposed) | Re-run audit on final commit; review fixes and rebuild before deployment |
+| 11 | R-11 | Browser judgments disappear and stale flags may remain after failed analysis | Medium / High | Da'meka (proposed) | Fix and test review state; avoid production use until addressed |
 
 ## External prerequisites
 
-| Prerequisite | Needed for | Who asked | When asked | Status |
-|---|---|---|---|---|
-| Production target and account owner | Walking skeleton deployment (checkpoint 2) | John | TBD: record date | Not yet agreed |
-| Written approval of AI tools | Using AI tools with partner materials | Harry | TBD: record date (due 10/15) | Pending |
-| Confirmation of build requirements (stack, OpenAPI) | Scaffold | John | TBD: record date | Pending |
-| Corpus and licence or consent terms | Annotation and evaluation | TBD | TBD | Pending |
-| Bias category list | Annotation guideline | Whole team | TBD | Pending |
-| Business associate agreement with model vendor | Real-data pilots (partner's, after handoff) | Partner | n/a | Partner-owned |
-| Clerk and database accounts for deployed environment | Auth and persistence in production | TBD | TBD | Not started |
-
-## Staging and rollback plan
-
-Dates are targets the team commits to; update this table when each lands.
-
-| Item | Plan | Owner | Lands |
+| Prerequisite | Needed for | Who asked / when | Status |
 |---|---|---|---|
-| Review gate on expensive-to-undo changes (schema, auth, deployment, migrations) | Branch protection with one approving teammate other than the author; migrations and auth changes need an explicit reviewer note in the PR. | Da'meka | TBD: fill in date |
-| Place to exercise changes before users | CI on every PR plus a preview or staging deployment on the agreed target; until then, local run on sample data and the `sprint-N` demo build. | John | TBD: fill in date |
-| Rollback | Revert the offending PR and redeploy the previous `sprint-N` tag. | John | In CONTRIBUTING.md now |
+| Production target and account owner | Checkpoint deployment | John; actual request date unconfirmed | Pending confirmation |
+| Written AI-tool approval | Partner materials | Harry; prior target Oct 15, request date unconfirmed | Pending confirmation |
+| Stack/OpenAPI confirmation | Handoff compatibility | John; request date unconfirmed | Pending confirmation |
+| Corpus license/consent | Evaluation | Requester/date unconfirmed | Pending |
+| Category scope approval | Annotation and evaluation | Team; date unconfirmed | Provisional CMO focus |
+| Hosted-model budget and real-data agreement | Authorized usage | Harry/partner; date unconfirmed | Key access demonstrated locally; budget/real-data approval unconfirmed |
+| Auth/database/hosting accounts | Production | Requester/date unconfirmed | Not established |
+| NDA repository visibility approval | Access | Requester/date unconfirmed | Verify public visibility is permitted |
+
+## Staging and rollback
+
+Backend CI runs on PRs and main pushes. Local synthetic runs provide a development check; no approved staging/production environment has been verified. Team policy requires one approving teammate; confirm enforcement and explicit review for schema, auth, deployment and migrations. Rollback: submit a reviewed revert of the offending PR, rerun checks, and redeploy the previous known-good commit/tag once deployment exists. No rollback drill or release tag is claimed here.

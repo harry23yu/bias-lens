@@ -1,44 +1,69 @@
 # Bias Lens
 
-Bias Lens is a computational linguistics platform for identifying and analyzing bias in therapeutic interactions, for mental health professionals, trainees, and supervisors. It analyzes written, de-identified counseling transcripts after the session and surfaces language patterns associated with a defined set of biases, so a reviewer can look at specific moments rather than a general impression.
+Bias Lens is a development prototype for reviewing potential missed opportunities in counseling transcripts. It accepts speaker-labeled text and displays candidate flags, transcript spans, rationales and uncalibrated model confidence. Review decisions currently live only in the browser. Findings are not established bias or assessments of clinician competence.
 
-The application ingests a de-identified transcript, runs a detection pipeline over it, and presents the result as annotated spans: the utterance, which pattern fired, why, and a confidence the reviewer can see and disagree with. The reviewer accepts, rejects, or annotates each flag, and those judgments become evaluation data.
-
-Detection is text-only and post-session. A rule-based baseline and a model-based classifier are built and compared, and both are measured against held-out human labels with per-category precision and recall.
-
-Bias Lens is an NDA project. Never commit real transcripts, credentials, or identifiable client data.
+NDA project: use synthetic transcripts only for hosted-model development until written partner approval. Never commit credentials or identifiable client data. Do not expose the unauthenticated API publicly.
 
 ## Quickstart
 
-This quickstart starts only the scaffold for now (a small transcript-parsing module and its tests). The full application will be added to these steps as it lands.
-
-Prerequisite: Node.js 20 (Node 18 or newer works locally).
+Prerequisites: Git, Node.js 22.12+ (a current supported Node release), npm, and an authorized Anthropic API key for live detection. CI currently uses Node 20 for backend checks; the frontend has separate Vite tooling.
 
 ```bash
 git clone https://github.com/harry23yu/bias-lens.git
 cd bias-lens
-npm install
+npm ci
+npm run typecheck
 npm test
 ```
 
-`npm test` should report all tests passing. To also check types, run `npm run typecheck`.
+In Git Bash or Bash, configure the key without displaying it. Run the read command separately, paste the key when prompted, press Enter, then export it.
 
-No `.env` file or database is needed yet.
+```bash
+read -rs -p "Anthropic API key: " ANTHROPIC_API_KEY
+```
+
+```bash
+export ANTHROPIC_API_KEY
+npm run dev
+```
+
+The backend listens on `127.0.0.1:3000`. `ANTHROPIC_MODEL` is optional; `PORT` defaults to 3000 (the development proxy assumes this port).
+
+Open a second terminal from the repository root:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the localhost URL printed by Vite (normally http://localhost:5173). Submit a synthetic transcript such as:
+
+```text
+Client: People make fun of my accent at work.
+Therapist: Are you getting enough sleep?
+```
+
+Select Upload & Detect Flags and inspect results. Model outputs can vary; an empty result is possible and malformed model output may fail detection. The prototype does not retain transcripts after a backend restart or review judgments after a browser reload.
+
+## Checks
+
+From root: `npm run typecheck`, `npm test`. Optional hosted-model test (requires configured key; synthetic data only; incurs API usage):
+
+```bash
+RUN_LIVE_LLM=1 npx vitest run src/llm/anthropic-adapter.live.test.ts
+```
+
+From `frontend/`: `npm run build` and `npm run lint`. These are not currently part of root CI.
 
 ## Documents
 
-- [docs/requirements.md](docs/requirements.md): problem statement, requirements, constraints, non-goals, open questions
-- [docs/design.md](docs/design.md): system design, interfaces, data model, deployment
-- [docs/risks.md](docs/risks.md): the project's single risk register and staging and rollback plan
-- [CONTRIBUTING.md](CONTRIBUTING.md): setup, branching, review, Definition of Done
-- [AGENTS.md](AGENTS.md): rules and context for AI tools working in this repository
+- [Requirements](docs/requirements.md)
+- [Design](docs/design.md)
+- [Risk register](docs/risks.md)
+- [Contributing](CONTRIBUTING.md)
+- [AI context](AGENTS.md)
 
-## Branching
+## Workflow
 
-`main` is the default branch and nothing reaches it except through a reviewed pull request. Work on your own branch and open a pull request when it is ready. Branch naming, review rules, and the Definition of Done are in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Licensing / IP / NDA
-
-This project requires an NDA or IP agreement. Corpus access is governed by the licence or consent terms attached to the transcripts, which the partner supplies in writing.
-
-Partner: Human Theory Group (<https://www.humantheorygroup.com/>).
+Branch from main and submit reviewed PRs. See CONTRIBUTING.md for checks and rollback. Production deployment is not established by this quickstart.
