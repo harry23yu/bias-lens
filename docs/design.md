@@ -1,315 +1,72 @@
-
 # Design
 
-**Status:** Initial prototype planning
-
-This document describes the current intended architecture for Bias Lens. Components are considered planned until implemented and verified in the repository. The document will be updated as technical decisions are finalized and development progresses.
+Status: Fall week 10 local development prototype, based on main `96e22d8089fd28ff438937b9f76b356c7e516737`. PR #11 is pending; update this document if merged.
 
 ## Context
 
-Bias Lens is intended to help counselors and clinical supervisors identify potential bias in counseling transcripts.
+Bias Lens helps supervisors and trainees review potential missed opportunities in speaker-labeled counseling transcripts. Flags are candidates for human review, not determinations of bias or intent. Development uses synthetic data only for the hosted model.
 
-The initial focus is **missed opportunity bias**, where a therapist may have overlooked an opportunity to explore, acknowledge, or respond to something relevant in the client's statements.
+## Implemented architecture
 
-The system is intended to support professional reflection rather than make definitive judgments about a therapist's behavior or intentions.
+```text
+Browser: React + Vite + TypeScript
+    | HTTP /api (Vite development proxy)
+    v
+Express 5 API (127.0.0.1:3000)
+    |-- splitTurns --> MemoryStore
+    |-- LlmAdapter --> AnthropicAdapter --> hosted Claude API
+    |-- validateFlags --> MemoryStore
+    v
+Transcript highlights, rationale, confidence, reviewer controls
+```
 
-The initial prototype will accept speaker-labeled transcript text, analyze it using an existing language model, and display possible missed opportunities with supporting evidence and explanations.
-
-The goal is to identify statements or exchanges worth reviewing, not to establish that a counselor has necessarily acted incorrectly.
-
-## System Architecture (Planned)
-
-The application will have three main components:
-
-1. **Frontend:** React, Vite, and TypeScript for entering transcripts and displaying results.
-2. **Backend:** Likely FastAPI (Python) for processing requests, managing classification instructions, and communicating with language models.
-3. **LLM integration:** A common interface supporting Anthropic's API and a locally hosted model through LM Studio.
-
-### Proposed Workflow
-
-    User (Browser)
-          |
-          v
-    React + Vite + TypeScript
-          |
-          v
-    FastAPI Backend (Proposed)
-          |
-          v
-    Classification Instructions
-    + Approved Definitions
-    + Examples and Research References
-          |
-          v
-    Model Interface
-          |
-          +---------------------------+
-          |                           |
-          v                           v
-    Anthropic Claude API         Local LLM
-    (Likely hosted option)       (LM Studio)
-          |                           |
-          +-------------+-------------+
-                        |
-                        v
-             Classification Results
-                        |
-                        v
-                 React Frontend
-
-The backend will provide the model with the relevant transcript context and the approved materials used to define missed opportunity bias.
-
-Both model approaches should follow comparable classification instructions and return results in a consistent format.
-
-## Components
-
-| Component | Responsibility | Status |
+| Component | Location | Status |
 |---|---|---|
-| React frontend | Accept transcript text and display analysis | Planned |
-| FastAPI backend | Process requests and communicate with models | Proposed |
-| Bias definitions and reference materials | Provide criteria, examples, and research supporting classification | Initial category identified; materials to be integrated |
-| Classification instructions | Guide models in evaluating potential missed opportunities | Planned |
-| LLM interface | Support local and hosted models | Planned |
-| Anthropic API | Provide access to a hosted Claude model | Likely hosted option |
-| LM Studio | Run an available open-weight model locally | Planned comparison |
-| Results display | Show possible missed opportunities and supporting reasoning | Planned |
-| Evaluation | Compare classifications against advisor-reviewed examples | Planned |
+| UI and review state | frontend/src/App.tsx | Implemented; in-memory browser state |
+| API client | frontend/src/api/transcriptAPI.ts | Implemented; Vite proxy |
+| Server and routes | src/server.ts, src/api/app.ts | Implemented; Express 5 |
+| Transcript parsing | src/turns.ts | Implemented |
+| Model interface and adapters | src/llm/ | Provider-independent interface, fake and Anthropic adapters |
+| Category configuration | src/categories.ts | One placeholder CMO category on main |
+| Flag validation | src/flags/validate.ts | Implemented |
+| Storage | src/api/store.ts | In-memory only |
+| Database, auth, local model | — | Not implemented |
 
-## Transcript Input
+## Interfaces and contracts
 
-The initial application will accept pasted counseling transcripts containing speaker labels.
+Input is plain text with one `Speaker: message` line per turn. API accepts JSON bodies up to 1 MB.
 
-Example:
+| Endpoint | Request | Successful response |
+|---|---|---|
+| POST /transcripts | `{ "text": "Client: ...\nTherapist: ..." }` | 201, `{id, turnCount}` |
+| POST /transcripts/:id/detect | Stored transcript ID | 200, `{flags}` |
+| GET /transcripts/:id/flags | Stored transcript ID | 200, `{flags}` |
 
-    Client: I have been feeling disconnected from
-    my family recently.
+Malformed upload returns 400; unknown transcript returns 404; invalid flag fields return 502. Other internal errors return 500; upstream 4xx errors may propagate. The frontend proxies `/api` to the backend with the prefix removed.
 
-    Therapist: Has your work schedule been stressful?
+`LlmAdapter.detect({turns, categories})` returns raw flags: `turnIndex`, `start`, `end` (exclusive), `category`, `confidence` (0–1), `rationale`. Validation checks the fields against the transcript and category configuration, copies the text from the transcript and records the detector label. Valid empty arrays are allowed. A valid span does not prove the classification is clinically correct.
 
-    Client: Yes, but I think there is more to it.
+## Data model
 
-The model will use the surrounding conversation to evaluate whether the therapist may have missed an opportunity to explore something relevant.
+`TranscriptRecord` contains UUID, original text, parsed turns and flags. Turns have index, speaker and text. Records live in an in-memory map and disappear on server restart. Review judgments contain a flag key, status and annotation in React state only; reload/reanalysis may reset them. No persistent evaluation dataset or reviewer identity exists yet.
 
-The system should not evaluate therapist statements solely in isolation when the surrounding dialogue is necessary for interpreting them.
+## Model and classification
 
-The initial version will not require file uploads or additional transcript formats.
+Main uses `AnthropicAdapter` with `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`), and a prompt containing categories, numbered turns and JSON format instructions. The parser accepts bare JSON arrays or fenced JSON. Additional prose can cause parsing failure. The current category description is a placeholder.
 
-## Bias Classification
+PR #11 proposes loading the version-controlled CMO Markdown system prompt and replacing the placeholder definition while retaining the existing response contract. It includes synthetic development checks; it is not yet on main at the referenced commit. The broader scope requires advisor feedback. Confidence removal and separate client/therapist evidence spans are proposed future decisions, not implemented.
 
-### Initial Category: Missed Opportunity Bias
+## Deployment and safety
 
-The initial version of Bias Lens will focus on missed opportunity bias.
+Current verified shape is local development: Vite frontend and loopback Express backend. A hosted model API is not equivalent to deploying our application. Production target and account ownership are unconfirmed in this document; team must record the approved target and evidence or mark milestone unmet. Do not expose the unauthenticated API publicly. Use synthetic data, server-side environment variables, and no committed credentials.
 
-The team intends to provide a definition, examples, applicable criteria, and relevant research materials to guide classification.
+CI runs root dependency installation, type checking and tests on PRs and main pushes. Frontend build/lint are separate local commands and not in the current workflow. See risks for verification and rollback gaps.
 
-These materials will be developed or reviewed with the project advisors.
+## Decisions deferred and open technical questions
 
-The model should use this supplied context to determine whether a particular therapist response may represent a missed opportunity.
-
-The exact operational definition and classification criteria will be maintained separately from the application logic.
-
-### Reference Materials
-
-The team plans to provide both models with a common set of reference materials, potentially including:
-
-- An approved definition of missed opportunity bias.
-- Specific criteria used to identify potential missed opportunities.
-- Examples of statements or exchanges that meet the criteria.
-- Examples that do not meet the criteria.
-- Ambiguous examples requiring contextual interpretation.
-- Relevant research findings supporting the classification framework.
-
-Research references should include enough information to identify the source, and the team should keep track of updates to the reference materials.
-
-The initial approach will be to supply relevant reference content directly in the classification instructions or request context.
-
-More advanced retrieval methods may be considered later if the reference collection becomes too large to include directly.
-
-The models should base their classifications on the supplied criteria and references rather than introducing unsupported definitions.
-
-### Classification Behavior
-
-The application should distinguish between identifying a possible missed opportunity and making a confident determination that one occurred.
-
-The models will be instructed to:
-
-- Evaluate therapist responses using the supplied definition and criteria.
-- Consider relevant client statements and surrounding conversation.
-- Identify possible missed opportunities with supporting transcript evidence.
-- Explain which provided criteria are relevant to the classification.
-- Reference the supplied examples or research where applicable.
-- Avoid assuming therapist intentions or beliefs.
-- Avoid definitive conclusions when the available context is insufficient.
-- Acknowledge ambiguity and alternative interpretations.
-- Avoid inventing supporting evidence or research references.
-
-The system may flag an ambiguous exchange as a **possible missed opportunity** when there is a reasonable basis for review.
-
-However, these cases should be presented with appropriate uncertainty rather than being described as confirmed bias.
-
-When there is no reasonable supporting evidence, the system should not generate a positive classification simply to produce a result.
-
-### Proposed Classification Outcomes
-
-The initial classification system may distinguish among:
-
-1. **Supported potential missed opportunity:** The transcript provides substantial evidence that the exchange meets the supplied criteria.
-2. **Possible missed opportunity:** The exchange raises a plausible concern, but the evidence is ambiguous or incomplete.
-3. **Insufficient evidence:** The available transcript context does not support a meaningful determination.
-4. **No identified missed opportunity:** The exchange does not appear to meet the supplied criteria.
-
-These categories are proposed output states and do not replace the advisor-approved definition of bias.
-
-The exact output labels and thresholds will be finalized during implementation and evaluation.
-
-## Model Integration
-
-The initial implementation will use existing pretrained models rather than fine-tuning a model.
-
-### Hosted Model: Anthropic API
-
-The team will likely use Anthropic's Claude API for the hosted model implementation.
-
-The FastAPI backend will submit transcript text, classification instructions, and the relevant reference materials to the selected Claude model.
-
-The model will return an analysis of potential missed opportunities.
-
-The specific Claude model and API configuration have not yet been selected.
-
-### Local Model: LM Studio
-
-The team also plans to test a freely available open-weight model running through LM Studio.
-
-LM Studio will expose the locally running model through an API that the FastAPI backend can call.
-
-This provides a way to compare local inference against the hosted Claude model using similar input data and classification instructions.
-
-The specific local model will be chosen based on compatibility, available hardware, and preliminary performance.
-
-There is no requirement to fine-tune the local model for the initial prototype.
-
-### Common Model Interface
-
-The backend should use a common classification interface for both model approaches.
-
-This will allow the team to switch between models without changing the frontend.
-
-The team will aim to provide both models with:
-
-- The same transcript text.
-- The same operational definitions.
-- The same examples and research references.
-- Equivalent classification instructions.
-- The same expected output structure.
-
-Some implementation details may vary according to the capabilities of each model provider.
-
-## Classification Output
-
-The initial results should provide enough information for a counselor or supervisor to understand why an exchange was flagged.
-
-The proposed response will include:
-
-- Relevant transcript excerpt or exchange.
-- Classification outcome.
-- Explanation of the possible missed opportunity.
-- Supporting evidence from the transcript.
-- Relevant criteria from the supplied definitions.
-- References to supporting materials when applicable.
-- Explanation of uncertainty or alternative interpretations.
-
-The team plans to use structured JSON responses to simplify communication between the backend and frontend.
-
-The exact JSON schema will be finalized during development.
-
-Any research references returned by the model should be checked against the supplied reference collection before being displayed.
-
-## Evaluation
-
-The team plans to evaluate how effectively local and hosted language models identify potential missed opportunities.
-
-Both models should receive comparable instructions, transcript examples, and reference materials.
-
-Evaluation examples should be reviewed or labeled according to the established criteria, preferably with input from the project advisors.
-
-The evaluation will consider:
-
-- Precision and recall for identifying potential missed opportunities.
-- False-positive and false-negative classifications.
-- Performance on ambiguous examples.
-- Whether explanations reference relevant transcript evidence.
-- Whether classifications follow the supplied criteria.
-- How appropriately the models communicate uncertainty.
-- Consistency across repeated evaluations.
-
-Because the tool is intended to encourage professional review, the team may prioritize identifying plausible missed opportunities while distinguishing less certain cases from strongly supported ones.
-
-The team will need to evaluate whether this approach produces an acceptable number of false positives.
-
-The final comparison method and dataset size have not yet been established.
-
-## Data Storage and Authentication
-
-The first prototype will not require authentication or persistent database storage.
-
-Transcript text will be submitted for analysis and the results displayed in the application.
-
-Persistent transcript records, reviewer feedback, and stored evaluation results may be added in later iterations.
-
-The team will need to confirm privacy requirements before processing real counseling transcripts through external APIs.
-
-## Deployment
-
-The production deployment environment has not yet been selected.
-
-For local development, the frontend and FastAPI backend may run on a development computer.
-
-The application may communicate with either:
-
-- A locally running model through LM Studio.
-- Anthropic's hosted API through an authenticated request.
-
-The project partner has demonstrated a prototype developed through Replit, but its implementation has not yet been reviewed by the team.
-
-The team will coordinate with the partner before selecting a deployment environment.
-
-## Decisions Deferred
-
-- Final confirmation of FastAPI as the backend framework.
-- Selection of the specific Claude model.
-- Selection of the local model for LM Studio.
-- Final classification instructions and reference collection.
-- Exact classification output schema.
-- Evaluation dataset and testing procedure.
-- Production hosting environment.
-- Persistent storage and authentication for later versions.
-- Whether fine-tuning or additional detection methods will be necessary.
-
-## Open Technical Questions
-
-1. Which Claude model should be used for the initial hosted implementation?
-2. Which available local model will perform adequately on the team's hardware?
-3. How should the approved definitions, examples, and research be organized and supplied to each model?
-4. How should the model distinguish ambiguous potential missed opportunities from strongly supported ones?
-5. How should the application verify that model explanations accurately reference the supplied materials?
-6. How much transcript context is necessary for reliable classification?
-7. How should the team evaluate false positives and false negatives?
-8. What privacy requirements must be addressed before using external model APIs?
-9. Where will the application eventually be deployed?
-
-## Initial Implementation Priorities
-
-The first implementation will focus on establishing a functional transcript analysis workflow.
-
-1. Set up the React frontend and FastAPI backend.
-2. Create a text input for speaker-labeled transcripts.
-3. Organize the approved missed opportunity bias definitions and reference materials.
-4. Implement a backend endpoint that submits transcript text for analysis.
-5. Connect the backend to the Anthropic API.
-6. Connect the backend to a local model through LM Studio.
-7. Define a common structured classification response.
-8. Display classifications, evidence, explanations, and uncertainty in the frontend.
-9. Test the system with sample transcript exchanges.
-10. Compare the local and hosted model outputs against the established criteria.
-
-This initial implementation will establish the main transcript analysis workflow before adding features such as persistent storage, reviewer feedback, or model fine-tuning.
+- Partner-approved hosting, authentication, database schema and OpenAPI client generation.
+- Local model integration, baseline detector and formal evaluation plan.
+- Advisor agreement on classification scope, ambiguous cases and agreement threshold.
+- Reliable JSON output, token/context limits, and handling stale flags after failed detection.
+- Whether confidence should be removed and evidence spans independently validated.
+- Persistence, data retention, logging and access controls before any real-data use.

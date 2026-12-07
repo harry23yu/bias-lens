@@ -1,67 +1,61 @@
 # Requirements
 
-Status at Repo Checkpoint 1 (fall week 5): scaffold stage. No requirement below is implemented yet. "Test in CI" entries are filled in as each requirement lands.
+Status: Fall week 10, local development prototype. This revision describes main at `96e22d8089fd28ff438937b9f76b356c7e516737`; PR #11 is pending review. Update status if it merges before the checkpoint.
 
 ## Problem statement
 
-Clinical supervision of therapists relies on a supervisor's recollection and a trainee's self-report, both selective in exactly the places where bias shows up. Bias in therapeutic interaction is expressed in language (who is interrupted, whose explanation goes unprobed, whose affect is named), and those patterns are visible in a transcript but invisible in memory.
-
-Bias Lens analyzes written, de-identified counseling transcripts after a session and surfaces language patterns associated with a defined set of biases, so a supervisor or trainee can review specific moments instead of a general impression. The hard problem is not building a classifier; it is defining each bias precisely enough that two readers agree, then showing the system tracks that agreement well enough to deserve a supervisor's attention.
-
-**Users:** clinical supervisors, clinicians in training, and mental health professionals. **Partner:** Human Theory Group (contact: Justin Jacques).
+Clinical supervisors and trainees need a way to review specific moments in counseling transcripts rather than relying exclusively on recollection. Bias Lens surfaces potential missed opportunities for reflection, not definitive judgments of bias, intent, or clinician competence. Users are clinical supervisors, trainees and mental health professionals.
 
 ## Functional requirements
 
-| ID | Requirement | Acceptance criterion | Test in CI |
+| ID | Requirement | Acceptance criterion / evidence | Status |
 |---|---|---|---|
-| FR-1 | Ingest a de-identified plain-text transcript and split it into speaker turns. | A sample synthetic transcript yields the expected number of turns with correct speaker labels; malformed input is rejected with a clear error. | TBD |
-| FR-2 | Speaker-turn metrics computed from the transcript alone: interruption rate, talk-time ratio, question-to-statement ratio. | On a synthetic transcript with known values, each metric matches the hand-computed value. | TBD |
-| FR-3 | Rule-based baseline detector derived from the operational bias definitions. | On a synthetic labelled sample, every rule fires on its positive examples and not on its negative examples. | TBD |
-| FR-4 | Model-based classifier behind a single provider-agnostic interface. | Swapping the provider implementation requires no change to application logic; no vendor or model name appears outside configuration and the adapter. | TBD |
-| FR-5 | Review interface showing each flagged span, the pattern that fired, the rationale, and the confidence; the reviewer can accept, reject, or annotate. | A reviewer's action on a flag persists and is shown on reload. | TBD |
-| FR-6 | Store reviewer judgments as evaluation data. | Each judgment links to its transcript, span, reviewer, and decision. | TBD |
-| FR-7 | Evaluate both detectors against held-out human labels with per-category precision and recall. | On a synthetic labelled set with known answers, the reported precision and recall equal the hand-computed values. | TBD |
-| FR-8 | Error analysis by category and a written statement of where the system is and is not usable. | Report exists in the repo and names every category, including those with poor performance. | n/a (document) |
-| FR-9 | Authenticated access via Clerk. | An unauthenticated request to a protected endpoint is rejected. | TBD |
-| FR-10 | Annotation guideline and inter-annotator agreement measurement. | Guideline has definitions, positive and negative examples, and edge cases per category; agreement is measured and reported. A category that cannot reach acceptable agreement is cut and the cut is documented. | n/a (document) |
+| FR-1 | Parse speaker-labeled text | `splitTurns` splits speaker-prefixed lines into turns and rejects malformed lines; API test stores transcript and returns ID and turn count | Implemented |
+| FR-2 | Speaker-turn metrics | Define computable metrics and verify against hand-calculated samples; interruption and talk-time cannot reliably be measured from untimed text | Deferred; scope needs agreement |
+| FR-3 | Rule-based baseline | Positive and negative labeled examples produce expected rule outputs | Planned; confirm whether still required |
+| FR-4 | Provider-independent classifier | `FakeAdapter` returns configured flags and records request; Anthropic adapter tests verify request and parsing; API tests verify adapter receives turns and categories | Implemented interface and hosted adapter; local provider not implemented |
+| FR-5 | Review flags, rationale, confidence, decisions and annotations | Reviewer can select a flag and accept, reject or annotate it; persistence on reload remains required for full completion | Partial: browser state only; confidence uncalibrated |
+| FR-6 | Store judgments for evaluation | Each stored judgment identifies transcript, flag, reviewer and decision | Planned |
+| FR-7 | Evaluate detectors with human labels | Precision and recall match hand-calculated results on a labeled test set | Planned |
+| FR-8 | Error analysis and limitations | Report names categories, errors and limits of use | Planned |
+| FR-9 | Authenticated access | Unauthenticated access to protected endpoints is rejected | Not implemented; local only |
+| FR-10 | Annotation guidelines and agreement | Definitions and positive, negative and ambiguous cases reviewed; agreement measured and threshold agreed | Draft classification materials exist; agreement not measured |
+| FR-11 | Validate model output | `validateFlags` accepts valid flags, derives text from transcript and rejects invalid spans, categories, confidence and empty rationales; API returns 502 for invalid flags | Implemented |
+| FR-12 | Apply CMO-specific classification instructions | Mock request confirms system prompt is supplied; synthetic positive/negative live examples test behavior | Pending PR #11; not on current main |
 
-**Stretch (not committed):** session-level summary with per-category reliability; reviewer judgments fed back as training data with a measured before/after; additional transcript formats including timed text.
+CI test references above are in `src/turns.test.ts`, `src/api/app.test.ts`, `src/flags/validate.test.ts`, `src/llm/fake-adapter.test.ts` and `src/llm/anthropic-adapter.test.ts` as applicable. Live tests are opt-in, not routine CI.
 
 ## Non-functional requirements
 
-- **Honest measurement:** every detector output carries a visible confidence, and per-category precision and recall are reported, including poor categories.
-- **Privacy:** development, testing, and demos use synthetic or de-identified data only. No real client records, transcripts, or EHR notes enter the repository, tests, fixtures, logs, or AI tools.
-- **Maintainability:** the partner maintains the product after delivery and runs several in parallel, so the standard stack and the OpenAPI contract are followed.
-- **Provider independence:** any LLM call goes through one interface; the vendor and model are configuration.
-- **Reproducibility:** the evaluation runs from a documented command on sample data.
+- Privacy: synthetic transcripts only for hosted-model development until written partner approval; never commit real transcripts, identifiable data or credentials.
+- Reliability: reject invalid model output; do not present findings as established bias. Model confidence is currently an uncalibrated output, not a measured probability.
+- Maintainability: keep provider-specific logic in adapters; document the implemented API and setup.
+- Reproducibility: install locked dependencies and run type checks and tests from a clean clone; future evaluation must have a documented command and labeled dataset.
+- Access control: do not expose the unauthenticated development API outside the local machine.
 
-## Constraints (limits the team did not choose)
+## Constraints
 
-1. **Stack, set by the partner:** React with Vite and TypeScript; Express 5 REST API; PostgreSQL with Drizzle ORM; Clerk for authentication; OpenAPI 3.1 contract from which the typed client is generated. The partner asked the team to confirm this in the first weeks (see Open questions).
-2. **LLM access:** a single provider-agnostic interface, with no vendor or model name in application logic.
-3. **Data:** synthetic or de-identified only. Pilots with real data are run by the partner after handoff, under a business associate agreement with the model vendor.
-4. **Corpus terms:** corpus access is governed by the licence or consent terms the partner supplies in writing.
-5. **NDA/IP:** the project requires an NDA or IP agreement; the repository is private.
-6. **AI tools:** only tools the partner has approved in writing may receive partner materials; until then, external tools receive synthetic or expressly approved data only.
-7. **Scope limits:** text only and post-session only; never an evaluation instrument for individual clinicians and not usable for employment or licensure decisions.
-8. **Course timeline:** fall term ends with a working walking skeleton deployed (Repo Checkpoint 2, week 10); the full term runs through winter.
+- Partner-requested stack recorded at checkpoint 1: React/Vite/TypeScript, Express 5, PostgreSQL/Drizzle, Clerk, OpenAPI 3.1 and generated client. Confirm outstanding stack requirements with partner; database, auth and generated client are not implemented.
+- Text only, post-session only; no employment, licensure or individual clinician evaluation use.
+- Corpus access subject to written license/consent terms. Real-data pilots require partner approval and applicable agreements; partner materials only in approved tools.
+- NDA/IP obligations apply. GitHub currently reports public repository visibility; confirm this is permitted and correct if necessary.
+- Fall week 10 deployment milestone and winter handoff timeline are course constraints.
 
 ## Success metrics
 
-- Annotation guideline exists with inter-annotator agreement measured and reported; threshold for "acceptable" agreed with the partner (TBD).
-- Both detectors evaluated on held-out labels, with per-category precision and recall published.
-- Reviewer can complete the flag, review, accept/reject loop end to end on a synthetic transcript.
-- The partner can build and run the system from the documented quickstart.
+- Synthetic transcript can be submitted, analyzed and reviewed end to end.
+- Advisor-reviewed annotation guideline and reported inter-annotator agreement; threshold TBD.
+- Held-out human labels and per-category precision/recall, including errors and limitations.
+- Partner can reproduce the build and run the approved deployment from documented instructions.
 
 ## Non-goals
 
-No audio, video, or multimodal analysis; no real-time use during a session; no evaluation of individual clinicians; no employment or licensure use; no real client data in this build.
+No audio/video, real-time counseling analysis, clinical diagnosis, employment/licensure decisions or real client data in this development prototype.
 
 ## Open questions
 
-1. Where will the walking skeleton run, and who owns that account? (See `docs/design.md`, Deployment, and `docs/risks.md`.)
-2. Has the partner confirmed the standard stack and the OpenAPI client-generation setup?
-3. Which AI tools has the partner approved in writing?
-4. What is the bias category list, and what agreement threshold counts as acceptable?
-5. Which corpus will be used, in what format, and under what licence terms?
-6. Which model approach do we pursue (do nothing, fine-tune an open-weight model, or an existing LLM with structured instructions)? Decision pending the team RFC reviews.
+- Confirm production target, owner and approval path.
+- Confirm broader physical/personality characteristic scope and evaluation criteria with advisors.
+- Decide whether rule-based baseline and speaker metrics remain in scope.
+- Decide whether to remove numerical confidence and independently validate client and therapist evidence spans (proposed, not implemented).
+- Confirm corpus permissions, AI tool permissions, model budget, final stack and authentication/persistence requirements.
