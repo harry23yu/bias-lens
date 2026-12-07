@@ -6,6 +6,8 @@
 // (see AGENTS.md and docs/risks.md R-3, R-8).
 
 import Anthropic from "@anthropic-ai/sdk";
+import { readFileSync } from "node:fs";
+import { CMO_CATEGORY_ID } from "../categories";
 import type { DetectionRequest, LlmAdapter, RawFlag } from "./adapter";
 
 /** The slice of the SDK client this adapter uses. Tests pass a mock with the same shape. */
@@ -14,12 +16,26 @@ export interface MessagesClient {
     create(params: {
       model: string;
       max_tokens: number;
+      system?: string;
       messages: { role: "user"; content: string }[];
     }): Promise<{ content: { type: string; text?: string }[] }>;
   };
 }
 
 export const DEFAULT_MODEL = "claude-sonnet-5-5";
+
+/** Load the versioned instructions only for requests that include CMO. */
+function loadSystemPrompt(request: DetectionRequest): string | undefined {
+  if (!request.categories.some((category) => category.id === CMO_CATEGORY_ID)) {
+    return undefined;
+  }
+  const prompt = readFileSync(
+    new URL("../../docs/Classification/cmo-system-prompt-v0.1.md", import.meta.url),
+    "utf8",
+  ).trim();
+  if (!prompt) throw new Error("CMO system prompt is empty");
+  return prompt;
+}
 
 /** Builds the instruction prompt: categories, numbered turns, and the required output format. */
 export function buildPrompt(request: DetectionRequest): string {
@@ -77,9 +93,11 @@ export class AnthropicAdapter implements LlmAdapter {
   ) {}
 
   async detect(request: DetectionRequest): Promise<RawFlag[]> {
+    const system = loadSystemPrompt(request);
     const response = await this.client.messages.create({
       model: this.model,
       max_tokens: 4096,
+      ...(system !== undefined ? { system } : {}),
       messages: [{ role: "user", content: buildPrompt(request) }],
     });
     const text = response.content
